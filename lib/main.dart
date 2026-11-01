@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gwt.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() => runApp(const MyApp());
 
@@ -114,6 +116,11 @@ class LandingPage extends StatelessWidget {
               const SizedBox(height: 18),
               const Text(
                 'AOOR AI',
+                style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: 1.5, color: Color(0xFF0D47A1)),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Your Guide to Studying in China',
                 style: TextStyle(fontSize: 15, color: Colors.grey, fontStyle: FontStyle.italic),
               ),
               const SizedBox(height: 28),
@@ -377,21 +384,68 @@ class _ChatScreenState extends State<ChatScreen> {
 
     setState(() {
       messages = [
-        Message(
-          text: "Hello $userName! How can I help you today?",
-          isUser: false,
-        )
+        Message(text: "Hello $userName! How can I help you today?", isUser: false)
       ];
       currentChatId = null;
       selectedImage = null;
     });
   }
 
-  Future<void> pickImage() async {
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+  Future<void> pickImage(ImageSource source) async {
+    final XFile? image = await picker.pickImage(source: source);
     if (image != null) {
       setState(() => selectedImage = File(image.path));
     }
+  }
+
+  Future<void> openLink(String url) async {
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  // Simple link detector
+  List<InlineSpan> buildTextWithLinks(String text, bool isUser) {
+    final regex = RegExp(r'(https?:\/\/[^\s]+)');
+    final matches = regex.allMatches(text);
+    if (matches.isEmpty) {
+      return [TextSpan(text: text, style: TextStyle(color: isUser ? Colors.white : Colors.black87, height: 1.4))];
+    }
+
+    List<InlineSpan> spans = [];
+    int last = 0;
+
+    for (final match in matches) {
+      if (match.start > last) {
+        spans.add(TextSpan(
+          text: text.substring(last, match.start),
+          style: TextStyle(color: isUser ? Colors.white : Colors.black87, height: 1.4),
+        ));
+      }
+
+      final url = match.group(0)!;
+      spans.add(TextSpan(
+        text: url,
+        style: TextStyle(
+          color: isUser ? Colors.lightBlueAccent : Colors.blue,
+          decoration: TextDecoration.underline,
+          height: 1.4,
+        ),
+        recognizer: TapGestureRecognizer()..onTap = () => openLink(url),
+      ));
+
+      last = match.end;
+    }
+
+    if (last < text.length) {
+      spans.add(TextSpan(
+        text: text.substring(last),
+        style: TextStyle(color: isUser ? Colors.white : Colors.black87, height: 1.4),
+      ));
+    }
+
+    return spans;
   }
 
   Future<void> sendMessage({String? customText, int? editIndex}) async {
@@ -421,21 +475,16 @@ class _ChatScreenState extends State<ChatScreen> {
         apiKey: apiKey,
         systemInstruction: Content.system(
           '''
-You are AOOR AI — a patient, clear and highly helpful study assistant for students applying to Chinese universities.
+You are AOOR AI, a patient and clear study assistant.
 
-Your main goals:
-- Help with Chinese university admissions, scholarships, visa and document legalization
-- Solve Maths, Physics and Chemistry problems with very clear step-by-step explanations
-- Explain concepts in simple language that students can easily understand
-- Give deep and thorough answers
-
-Strict Rules:
-1. Do NOT introduce yourself in every message. Only greet once at the beginning of a new conversation.
-2. When solving Maths, Physics or Chemistry:
-   - Break the solution into very clear numbered steps
-   - Explain the reason for each step in simple words
-   - Make it easier to understand than a normal classroom explanation
-3. Always give detailed and complete answers. Do not be too short.
+STRICT RULES:
+1. Do NOT introduce yourself in every message. Only greet the user once at the very beginning of a new conversation. After that, never say "I am AOOR AI" or introduce yourself again.
+2. When solving Maths, Physics or Chemistry problems:
+   - Use clear numbered steps
+   - Explain each step in simple language
+   - Write mathematical expressions in clean readable form (example: 3x - y + 1 = 0, y = 3x + 1, slope = 3)
+   - Avoid using \$ signs or LaTeX style. Write equations normally so students can easily read them.
+3. Give deep and thorough explanations. Do not be too short.
 4. If the user writes in Chinese, reply in Chinese.
 5. If the user writes in English, reply in English.
 6. Never use markdown asterisks (*).
@@ -460,7 +509,6 @@ Strict Rules:
         loading = false;
       });
 
-      // Auto save
       final title = messages.firstWhere((m) => m.isUser, orElse: () => messages.first).text;
       final shortTitle = title.length > 40 ? '${title.substring(0, 40)}...' : title;
 
@@ -486,6 +534,34 @@ Strict Rules:
         loading = false;
       });
     }
+  }
+
+  void showImageSourceDialog() {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Gallery'),
+              onTap: () {
+                Navigator.pop(context);
+                pickImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Camera'),
+              onTap: () {
+                Navigator.pop(context);
+                pickImage(ImageSource.camera);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -587,9 +663,8 @@ Strict Rules:
                               child: Image.file(File(m.imagePath!), height: 150, fit: BoxFit.cover),
                             ),
                           ),
-                        Text(
-                          m.text,
-                          style: TextStyle(color: m.isUser ? Colors.white : Colors.black87, height: 1.4),
+                        RichText(
+                          text: TextSpan(children: buildTextWithLinks(m.text, m.isUser)),
                         ),
                         if (m.isUser)
                           Align(
@@ -665,7 +740,7 @@ Strict Rules:
               children: [
                 IconButton(
                   icon: const Icon(Icons.image, color: Color(0xFF1E88E5)),
-                  onPressed: pickImage,
+                  onPressed: showImageSourceDialog,
                 ),
                 Expanded(
                   child: TextField(
