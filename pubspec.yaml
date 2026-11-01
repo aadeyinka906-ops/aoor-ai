@@ -12,6 +12,7 @@ dependencies:
   google_generative_ai: ^0.4.6
   shared_preferences: ^2.2.3
   image_picker: ^1.1.2
+  url_launcher: ^6.3.0
   cupertino_icons: ^1.0.8
 
 dev_dependencies:
