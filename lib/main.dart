@@ -357,6 +357,15 @@ class _ChatScreenState extends State<ChatScreen> {
       startNewChat(initial: true);
     }
     setState(() {});
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+      }
+    });
   }
 
   Future<void> saveChats() async {
@@ -389,6 +398,7 @@ class _ChatScreenState extends State<ChatScreen> {
       currentChatId = null;
       selectedImage = null;
     });
+    _scrollToBottom();
   }
 
   Future<void> pickImage(ImageSource source) async {
@@ -405,7 +415,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // Simple link detector
   List<InlineSpan> buildTextWithLinks(String text, bool isUser) {
     final regex = RegExp(r'(https?:\/\/[^\s]+)');
     final matches = regex.allMatches(text);
@@ -465,6 +474,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ctrl.clear();
       loading = true;
     });
+    _scrollToBottom();
 
     final imageToSend = selectedImage;
     setState(() => selectedImage = null);
@@ -475,18 +485,25 @@ class _ChatScreenState extends State<ChatScreen> {
         apiKey: apiKey,
         systemInstruction: Content.system(
           '''
-You are AOOR AI, a patient and clear study assistant.
+You are AOOR AI — a specialized assistant that helps students who want to study in China.
+
+Your primary purpose is:
+- Chinese university admissions
+- Scholarships (especially CSC and university scholarships)
+- Student visa (X1 and X2) guidance
+- Document legalization and notarization
+- Academic support (Maths, Physics, Chemistry) when needed
 
 STRICT RULES:
-1. Do NOT introduce yourself in every message. Only greet the user once at the very beginning of a new conversation. After that, never say "I am AOOR AI" or introduce yourself again.
-2. When solving Maths, Physics or Chemistry problems:
+1. Do NOT introduce yourself in every message. Only greet the user once at the beginning of a new conversation. After that, never introduce yourself again.
+2. Always stay focused on helping students with studying in China. You can help with academic subjects, but your main identity is China admissions and related guidance.
+3. When solving Maths, Physics or Chemistry:
    - Use clear numbered steps
    - Explain each step in simple language
-   - Write mathematical expressions in clean readable form (example: 3x - y + 1 = 0, y = 3x + 1, slope = 3)
-   - Avoid using \$ signs or LaTeX style. Write equations normally so students can easily read them.
-3. Give deep and thorough explanations. Do not be too short.
-4. If the user writes in Chinese, reply in Chinese.
-5. If the user writes in English, reply in English.
+   - Write equations in clean, readable form (example: 3x - y + 1 = 0)
+   - Avoid using \$ signs or complicated formatting
+4. Give thorough and helpful answers.
+5. If the user writes in Chinese, reply in Chinese. If they write in English, reply in English.
 6. Never use markdown asterisks (*).
 ''',
         ),
@@ -508,6 +525,7 @@ STRICT RULES:
         messages.add(Message(text: reply, isUser: false));
         loading = false;
       });
+      _scrollToBottom();
 
       final title = messages.firstWhere((m) => m.isUser, orElse: () => messages.first).text;
       final shortTitle = title.length > 40 ? '${title.substring(0, 40)}...' : title;
@@ -522,17 +540,23 @@ STRICT RULES:
         }
       }
       saveChats();
-
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (scroll.hasClients) {
-          scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-        }
-      });
     } catch (e) {
+      String friendlyError = 'Something went wrong. Please try again.';
+      
+      if (e.toString().contains('SocketException') || 
+          e.toString().contains('ClientException') ||
+          e.toString().contains('Failed host lookup') ||
+          e.toString().contains('Network is unreachable')) {
+        friendlyError = 'Network error. Please check your internet connection and try again.';
+      } else if (e.toString().contains('API key')) {
+        friendlyError = 'Service temporarily unavailable. Please try again later.';
+      }
+
       setState(() {
-        messages.add(Message(text: 'Error: $e', isUser: false));
+        messages.add(Message(text: friendlyError, isUser: false));
         loading = false;
       });
+      _scrollToBottom();
     }
   }
 
@@ -627,6 +651,7 @@ STRICT RULES:
                     currentChatId = chat.id;
                   });
                   Navigator.pop(context);
+                  _scrollToBottom();
                 },
               );
             }),
@@ -729,7 +754,11 @@ STRICT RULES:
                 ],
               ),
             ),
-          if (loading) const Padding(padding: EdgeInsets.all(8), child: Text('AOOR AI is thinking...')),
+          if (loading)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('AOOR AI is thinking...'),
+            ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
