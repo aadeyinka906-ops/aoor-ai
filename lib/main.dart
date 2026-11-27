@@ -8,22 +8,60 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-void main() => runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final isDark = prefs.getBool('isDarkMode') ?? false;
+  runApp(MyApp(isDarkMode: isDark));
+}
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class MyApp extends StatefulWidget {
+  final bool isDarkMode;
+  const MyApp({super.key, required this.isDarkMode});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late bool isDarkMode;
+
+  @override
+  void initState() {
+    super.initState();
+    isDarkMode = widget.isDarkMode;
+  }
+
+  void toggleTheme(bool value) async {
+    setState(() => isDarkMode = value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isDarkMode', value);
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AOOR AI',
       debugShowCheckedModeBanner: false,
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
+        brightness: Brightness.light,
         primaryColor: const Color(0xFF1E88E5),
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E88E5)),
         useMaterial3: true,
+        scaffoldBackgroundColor: Colors.white,
       ),
-      home: const AuthWrapper(),
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        primaryColor: const Color(0xFF1E88E5),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1E88E5),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF121212),
+      ),
+      home: AuthWrapper(onThemeChanged: toggleTheme, isDarkMode: isDarkMode),
     );
   }
 }
@@ -32,19 +70,27 @@ class Message {
   String text;
   bool isUser;
   String? imagePath;
+  String id;
 
-  Message({required this.text, required this.isUser, this.imagePath});
+  Message({
+    required this.text,
+    required this.isUser,
+    this.imagePath,
+    String? id,
+  }) : id = id ?? DateTime.now().millisecondsSinceEpoch.toString();
 
   Map<String, dynamic> toJson() => {
         'text': text,
         'isUser': isUser,
         'imagePath': imagePath,
+        'id': id,
       };
 
   factory Message.fromJson(Map<String, dynamic> json) => Message(
         text: json['text'],
         isUser: json['isUser'],
         imagePath: json['imagePath'],
+        id: json['id'],
       );
 }
 
@@ -69,7 +115,11 @@ class ChatSession {
 }
 
 class AuthWrapper extends StatefulWidget {
-  const AuthWrapper({super.key});
+  final Function(bool) onThemeChanged;
+  final bool isDarkMode;
+
+  const AuthWrapper({super.key, required this.onThemeChanged, required this.isDarkMode});
+
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
 }
@@ -95,7 +145,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
   @override
   Widget build(BuildContext context) {
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    return loggedIn ? const ChatScreen() : const LandingPage();
+    return loggedIn
+        ? ChatScreen(onThemeChanged: widget.onThemeChanged, isDarkMode: widget.isDarkMode)
+        : const LandingPage();
   }
 }
 
@@ -105,7 +157,6 @@ class LandingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -131,7 +182,7 @@ class LandingPage extends StatelessWidget {
                 'document legalization, and help you solve Maths, Physics and Chemistry problems step by step.\n\n'
                 'You can chat with us in English or Chinese.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15.5, height: 1.55, color: Color(0xFF333333)),
+                style: TextStyle(fontSize: 15.5, height: 1.55),
               ),
               const Spacer(),
               SizedBox(
@@ -160,7 +211,6 @@ class LandingPage extends StatelessWidget {
     );
   }
 }
-
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
   @override
@@ -177,7 +227,11 @@ class _SignUpPageState extends State<SignUpPage> {
     await prefs.setString('user_name', nameCtrl.text.trim());
     await prefs.setString('user_email', emailCtrl.text.trim());
     if (!mounted) return;
-    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ChatScreen()), (route) => false);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => ChatScreen(onThemeChanged: (v) {}, isDarkMode: false)),
+      (route) => false,
+    );
   }
 
   @override
@@ -230,7 +284,11 @@ class _LoginPageState extends State<LoginPage> {
     await prefs.setString('user_name', 'User');
     await prefs.setString('user_email', emailCtrl.text.trim());
     if (!mounted) return;
-    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ChatScreen()), (route) => false);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => ChatScreen(onThemeChanged: (v) {}, isDarkMode: false)),
+      (route) => false,
+    );
   }
 
   @override
@@ -264,7 +322,10 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  final Function(bool) onThemeChanged;
+  final bool isDarkMode;
+
+  const SettingsPage({super.key, required this.onThemeChanged, required this.isDarkMode});
 
   Future<void> logout(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
@@ -279,6 +340,13 @@ class SettingsPage extends StatelessWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
+          SwitchListTile(
+            title: const Text('Dark Mode'),
+            secondary: const Icon(Icons.dark_mode),
+            value: isDarkMode,
+            onChanged: onThemeChanged,
+          ),
+          const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
             title: const Text('Logout'),
@@ -314,7 +382,11 @@ class SettingsPage extends StatelessWidget {
 }
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  final Function(bool) onThemeChanged;
+  final bool isDarkMode;
+
+  const ChatScreen({super.key, required this.onThemeChanged, required this.isDarkMode});
+
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -327,16 +399,26 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Message> messages = [];
   List<ChatSession> savedChats = [];
   bool loading = false;
+  bool stopRequested = false;
+  bool showScrollButton = false;
   String userName = 'User';
   String? currentChatId;
   File? selectedImage;
-
   static const apiKey = String.fromEnvironment('GEMINI_API_KEY');
 
   @override
   void initState() {
     super.initState();
     loadData();
+    scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!scroll.hasClients) return;
+    final atBottom = scroll.position.pixels >= scroll.position.maxScrollExtent - 100;
+    if (showScrollButton == atBottom) {
+      setState(() => showScrollButton = !atBottom);
+    }
   }
 
   Future<void> loadData() async {
@@ -357,13 +439,17 @@ class _ChatScreenState extends State<ChatScreen> {
       startNewChat(initial: true);
     }
     setState(() {});
-    _scrollToBottom();
+    _scrollToBottom(force: true);
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) {
-        scroll.jumpTo(scroll.position.maxScrollExtent);
+        scroll.animateTo(
+          scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
       }
     });
   }
@@ -392,13 +478,13 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     setState(() {
-      messages = [
-        Message(text: "Hello $userName! How can I help you today?", isUser: false)
-      ];
+      messages = [Message(text: "Hello $userName! How can I help you today?", isUser: false)];
       currentChatId = null;
       selectedImage = null;
+      loading = false;
+      stopRequested = false;
     });
-    _scrollToBottom();
+    _scrollToBottom(force: true);
   }
 
   Future<void> pickImage(ImageSource source) async {
@@ -409,17 +495,20 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> openLink(String url) async {
-    final uri = Uri.parse(url);
+    String fixedUrl = url;
+    if (!url.startsWith('http')) fixedUrl = 'https://$url';
+    final uri = Uri.parse(fixedUrl);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
-  List<InlineSpan> buildTextWithLinks(String text, bool isUser) {
-    final regex = RegExp(r'(https?:\/\/[^\s]+)');
+  List<InlineSpan> buildTextWithLinks(String text, {Color color = Colors.black87}) {
+    final regex = RegExp(r'(https?:\/\/[^\s]+)|(www\.[^\s]+)');
     final matches = regex.allMatches(text);
+
     if (matches.isEmpty) {
-      return [TextSpan(text: text, style: TextStyle(color: isUser ? Colors.white : Colors.black87, height: 1.4))];
+      return [TextSpan(text: text, style: TextStyle(color: color, height: 1.45))];
     }
 
     List<InlineSpan> spans = [];
@@ -429,17 +518,17 @@ class _ChatScreenState extends State<ChatScreen> {
       if (match.start > last) {
         spans.add(TextSpan(
           text: text.substring(last, match.start),
-          style: TextStyle(color: isUser ? Colors.white : Colors.black87, height: 1.4),
+          style: TextStyle(color: color, height: 1.45),
         ));
       }
 
       final url = match.group(0)!;
       spans.add(TextSpan(
         text: url,
-        style: TextStyle(
-          color: isUser ? Colors.lightBlueAccent : Colors.blue,
+        style: const TextStyle(
+          color: Colors.blue,
           decoration: TextDecoration.underline,
-          height: 1.4,
+          height: 1.45,
         ),
         recognizer: TapGestureRecognizer()..onTap = () => openLink(url),
       ));
@@ -450,7 +539,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (last < text.length) {
       spans.add(TextSpan(
         text: text.substring(last),
-        style: TextStyle(color: isUser ? Colors.white : Colors.black87, height: 1.4),
+        style: TextStyle(color: color, height: 1.45),
       ));
     }
 
@@ -460,6 +549,8 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> sendMessage({String? customText, int? editIndex}) async {
     final text = customText ?? ctrl.text.trim();
     if (text.isEmpty && selectedImage == null) return;
+
+    stopRequested = false;
 
     setState(() {
       if (editIndex != null) {
@@ -496,7 +587,7 @@ Your primary purpose is:
 
 STRICT RULES:
 1. Do NOT introduce yourself in every message. Only greet the user once at the beginning of a new conversation. After that, never introduce yourself again.
-2. Always stay focused on helping students with studying in China. You can help with academic subjects, but your main identity is China admissions and related guidance.
+2. Always stay focused on helping students with studying in China.
 3. When solving Maths, Physics or Chemistry:
    - Use clear numbered steps
    - Explain each step in simple language
@@ -510,15 +601,19 @@ STRICT RULES:
       );
 
       final List<Part> parts = [];
-
       if (imageToSend != null) {
         final bytes = await imageToSend.readAsBytes();
         parts.add(DataPart('image/jpeg', bytes));
       }
-
       parts.add(TextPart(text.isEmpty ? 'Please solve this question from the image step by step and explain clearly.' : text));
 
       final response = await model.generateContent([Content.multi(parts)]);
+
+      if (stopRequested) {
+        setState(() => loading = false);
+        return;
+      }
+
       final reply = response.text?.replaceAll('*', '') ?? 'No response generated.';
 
       setState(() {
@@ -541,15 +636,17 @@ STRICT RULES:
       }
       saveChats();
     } catch (e) {
+      if (stopRequested) {
+        setState(() => loading = false);
+        return;
+      }
+
       String friendlyError = 'Something went wrong. Please try again.';
-      
-      if (e.toString().contains('SocketException') || 
+      if (e.toString().contains('SocketException') ||
           e.toString().contains('ClientException') ||
           e.toString().contains('Failed host lookup') ||
           e.toString().contains('Network is unreachable')) {
         friendlyError = 'Network error. Please check your internet connection and try again.';
-      } else if (e.toString().contains('API key')) {
-        friendlyError = 'Service temporarily unavailable. Please try again later.';
       }
 
       setState(() {
@@ -558,6 +655,20 @@ STRICT RULES:
       });
       _scrollToBottom();
     }
+  }
+
+  void stopResponse() {
+    setState(() {
+      stopRequested = true;
+      loading = false;
+    });
+  }
+
+  void deleteMessage(String messageId) {
+    setState(() {
+      messages.removeWhere((m) => m.id == messageId);
+    });
+    saveChats();
   }
 
   void showImageSourceDialog() {
@@ -590,6 +701,8 @@ STRICT RULES:
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF1E88E5),
@@ -605,7 +718,17 @@ STRICT RULES:
           IconButton(icon: const Icon(Icons.add), onPressed: () => startNewChat()),
           IconButton(
             icon: const Icon(Icons.settings),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SettingsPage(
+                    onThemeChanged: widget.onThemeChanged,
+                    isDarkMode: widget.isDarkMode,
+                    ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -651,144 +774,252 @@ STRICT RULES:
                     currentChatId = chat.id;
                   });
                   Navigator.pop(context);
-                  _scrollToBottom();
+                  _scrollToBottom(force: true);
                 },
               );
             }),
           ],
         ),
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Expanded(
-            child: ListView.builder(
-              controller: scroll,
-              padding: const EdgeInsets.all(16),
-              itemCount: messages.length,
-              itemBuilder: (context, index) {
-                final m = messages[index];
-                return Align(
-                  alignment: m.isUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.all(14),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
-                    decoration: BoxDecoration(
-                      color: m.isUser ? const Color(0xFF1E88E5) : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (m.imagePath != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.file(File(m.imagePath!), height: 150, fit: BoxFit.cover),
+          Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  controller: scroll,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final m = messages[index];
+
+                    // Image messages (Option C style)
+                    if (m.isUser && m.imagePath != null) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                File(m.imagePath!),
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
                             ),
-                          ),
-                        RichText(
-                          text: TextSpan(children: buildTextWithLinks(m.text, m.isUser)),
-                        ),
-                        if (m.isUser)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () {
-                                final editCtrl = TextEditingController(text: m.text);
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => AlertDialog(
-                                    title: const Text('Edit Message'),
-                                    content: TextField(controller: editCtrl, maxLines: 4),
-                                    actions: [
-                                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                                      ElevatedButton(
-                                        onPressed: () {
-                                          Navigator.pop(context);
-                                          sendMessage(customText: editCtrl.text.trim(), editIndex: index);
-                                        },
-                                        child: const Text('Update'),
-                                      ),
-                                    ],
+                            if (m.text.isNotEmpty && m.text != 'Please solve this question')
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: SelectableText(
+                                  m.text,
+                                  style: const TextStyle(fontSize: 15, height: 1.4),
+                                ),
+                              ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    onPressed: () {
+                                      final editCtrl = TextEditingController(text: m.text);
+                                      showDialog(
+                                        context: context,
+                                        builder: (_) => AlertDialog(
+                                          title: const Text('Edit Message'),
+                                          content: TextField(controller: editCtrl, maxLines: 3),
+                                          actions: [
+                                            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                                            ElevatedButton(
+                                              onPressed: () {
+                                                Navigator.pop(context);
+                                                sendMessage(customText: editCtrl.text.trim(), editIndex: index);
+                                              },
+                                              child: const Text('Update'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                    child: const Text('Edit', style: TextStyle(fontSize: 12)),
                                   ),
-                                );
-                              },
-                              child: const Text('Edit', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                    onPressed: () => deleteMessage(m.id),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        if (!m.isUser)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: IconButton(
-                              icon: const Icon(Icons.copy, size: 18),
-                              onPressed: () {
-                                Clipboard.setData(ClipboardData(text: m.text));
-                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
-                              },
+                          ],
+                        ),
+                      );
+                    }
+
+                    // Normal messages
+                    return Align(
+                      alignment: m.isUser ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.all(14),
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
+                        decoration: BoxDecoration(
+                          color: m.isUser
+                              ? const Color(0xFF1E88E5)
+                              : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Selectable text for AI responses so user can copy part of it
+                            m.isUser
+                                ? Text(
+                                    m.text,
+                                    style: const TextStyle(color: Colors.white, height: 1.45),
+                                  )
+                                : SelectableText.rich(
+                                    TextSpan(
+                                      children: buildTextWithLinks(
+                                        m.text,
+                                        color: isDark ? Colors.white : Colors.black87,
+                                      ),
+                                    ),
+                                  ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (m.isUser)
+                                  TextButton(
+                                    onPressed: () {
+                                      final editCtrl = TextEditingController(text: m.text);
+                                      showDialog(
+                                        context: context,
+                                        builder: (_) => AlertDialog(
+                                          title: const Text('Edit Message'),
+                                          content: TextField(controller: editCtrl, maxLines: 3),
+                                          actions: [
+                                            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                                            ElevatedButton(
+                                              onPressed: () {
+                                                Navigator.pop(context);
+                                                sendMessage(customText: editCtrl.text.trim(), editIndex: index);
+                                              },
+                                              child: const Text('Update'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                    child: const Text('Edit', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                                  ),
+                                if (!m.isUser)
+                                  IconButton(
+                                    icon: const Icon(Icons.copy, size: 18),
+                                    onPressed: () {
+                                      Clipboard.setData(ClipboardData(text: m.text));
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Full message copied')),
+                                      );
+                                    },
+                                  ),
+                                IconButton(
+                                  icon: Icon(Icons.delete_outline, size: 18, color: m.isUser ? Colors.white70 : Colors.red),
+                                  onPressed: () => deleteMessage(m.id),
+                                ),
+                              ],
                             ),
-                          ),
-                      ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              if (selectedImage != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.file(selectedImage!, height: 60, width: 60, fit: BoxFit.cover),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(child: Text('Image selected')),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => selectedImage = null),
+                      ),
+                    ],
+                  ),
+                ),
+
+              if (loading)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text('AOOR AI is thinking...'),
+                      const SizedBox(width: 16),
+                      TextButton(
+                        onPressed: stopResponse,
+                        child: const Text('Stop', style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                ),
+
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.grey.shade900 : Colors.white,
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, -2)),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.image, color: Color(0xFF1E88E5)),
+                      onPressed: showImageSourceDialog,
                     ),
-                  ),
-                );
-              },
-            ),
+                    Expanded(
+                      child: TextField(
+                        controller: ctrl,
+                        decoration: const InputDecoration(
+                          hintText: 'Ask anything or upload a question...',
+                          border: InputBorder.none,
+                        ),
+                        maxLines: 4,
+                        minLines: 1,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.send, color: Color(0xFF1E88E5)),
+                      onPressed: loading ? null : () => sendMessage(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (selectedImage != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(selectedImage!, height: 60, width: 60, fit: BoxFit.cover),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(child: Text('Image selected')),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() => selectedImage = null),
-                  ),
-                ],
+
+          // Floating "Go to latest" button
+          if (showScrollButton)
+            Positioned(
+              bottom: 90,
+              right: 16,
+              child: FloatingActionButton(
+                mini: true,
+                backgroundColor: const Color(0xFF1E88E5),
+                onPressed: () => _scrollToBottom(force: true),
+                child: const Icon(Icons.arrow_downward, color: Colors.white),
               ),
             ),
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text('AOOR AI is thinking...'),
-            ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, -2))],
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.image, color: Color(0xFF1E88E5)),
-                  onPressed: showImageSourceDialog,
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: ctrl,
-                    decoration: const InputDecoration(
-                      hintText: 'Ask anything or upload a question...',
-                      border: InputBorder.none,
-                    ),
-                    maxLines: 4,
-                    minLines: 1,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.send, color: Color(0xFF1E88E5)),
-                  onPressed: loading ? null : () => sendMessage(),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
