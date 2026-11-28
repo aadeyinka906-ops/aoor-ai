@@ -61,7 +61,10 @@ class _MyAppState extends State<MyApp> {
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFF121212),
       ),
-      home: AuthWrapper(onThemeChanged: toggleTheme, isDarkMode: isDarkMode),
+      home: AuthWrapper(
+        onThemeChanged: toggleTheme,
+        isDarkMode: isDarkMode,
+      ),
     );
   }
 }
@@ -118,7 +121,11 @@ class AuthWrapper extends StatefulWidget {
   final Function(bool) onThemeChanged;
   final bool isDarkMode;
 
-  const AuthWrapper({super.key, required this.onThemeChanged, required this.isDarkMode});
+  const AuthWrapper({
+    super.key,
+    required this.onThemeChanged,
+    required this.isDarkMode,
+  });
 
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
@@ -144,9 +151,14 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     return loggedIn
-        ? ChatScreen(onThemeChanged: widget.onThemeChanged, isDarkMode: widget.isDarkMode)
+        ? ChatScreen(
+            onThemeChanged: widget.onThemeChanged,
+            isDarkMode: widget.isDarkMode,
+          )
         : const LandingPage();
   }
 }
@@ -167,7 +179,12 @@ class LandingPage extends StatelessWidget {
               const SizedBox(height: 18),
               const Text(
                 'AOOR AI',
-                style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: 1.5, color: Color(0xFF0D47A1)),
+                style: TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.5,
+                  color: Color(0xFF0D47A1),
+                ),
               ),
               const SizedBox(height: 6),
               const Text(
@@ -194,13 +211,17 @@ class LandingPage extends StatelessWidget {
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignUpPage())),
+                  onPressed: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const SignUpPage()));
+                  },
                   child: const Text('Get Started', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
               ),
               const SizedBox(height: 12),
               TextButton(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage())),
+                onPressed: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage()));
+                },
                 child: const Text('Already have an account? Sign In', style: TextStyle(color: Color(0xFF1E88E5))),
               ),
               const SizedBox(height: 24),
@@ -211,6 +232,7 @@ class LandingPage extends StatelessWidget {
     );
   }
 }
+
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
   @override
@@ -229,7 +251,12 @@ class _SignUpPageState extends State<SignUpPage> {
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => ChatScreen(onThemeChanged: (v) {}, isDarkMode: false)),
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          onThemeChanged: (v) {},
+          isDarkMode: false,
+        ),
+      ),
       (route) => false,
     );
   }
@@ -244,20 +271,31 @@ class _SignUpPageState extends State<SignUpPage> {
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Full Name', border: OutlineInputBorder(), prefixIcon: Icon(Icons.person_outline)),
+              decoration: const InputDecoration(
+                labelText: 'Full Name',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.person_outline),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: emailCtrl,
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder(), prefixIcon: Icon(Icons.email_outlined)),
+              decoration: const InputDecoration(
+                labelText: 'Email Address',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
             ),
             const SizedBox(height: 30),
             SizedBox(
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E88E5), foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E88E5),
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: signUp,
                 child: const Text('Create Account'),
               ),
@@ -286,7 +324,12 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => ChatScreen(onThemeChanged: (v) {}, isDarkMode: false)),
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          onThemeChanged: (v) {},
+          isDarkMode: false,
+        ),
+      ),
       (route) => false,
     );
   }
@@ -302,14 +345,21 @@ class _LoginPageState extends State<LoginPage> {
             TextField(
               controller: emailCtrl,
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder(), prefixIcon: Icon(Icons.email_outlined)),
+              decoration: const InputDecoration(
+                labelText: 'Email Address',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
             ),
             const SizedBox(height: 30),
             SizedBox(
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E88E5), foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E88E5),
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: login,
                 child: const Text('Sign In'),
               ),
@@ -325,13 +375,21 @@ class SettingsPage extends StatelessWidget {
   final Function(bool) onThemeChanged;
   final bool isDarkMode;
 
-  const SettingsPage({super.key, required this.onThemeChanged, required this.isDarkMode});
+  const SettingsPage({
+    super.key,
+    required this.onThemeChanged,
+    required this.isDarkMode,
+  });
 
   Future<void> logout(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LandingPage()), (route) => false);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LandingPage()),
+      (route) => false,
+    );
   }
 
   @override
@@ -344,7 +402,9 @@ class SettingsPage extends StatelessWidget {
             title: const Text('Dark Mode'),
             secondary: const Icon(Icons.dark_mode),
             value: isDarkMode,
-            onChanged: onThemeChanged,
+            onChanged: (value) {
+              onThemeChanged(value);
+            },
           ),
           const Divider(),
           ListTile(
@@ -385,7 +445,11 @@ class ChatScreen extends StatefulWidget {
   final Function(bool) onThemeChanged;
   final bool isDarkMode;
 
-  const ChatScreen({super.key, required this.onThemeChanged, required this.isDarkMode});
+  const ChatScreen({
+    super.key,
+    required this.onThemeChanged,
+    required this.isDarkMode,
+  });
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -404,6 +468,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String userName = 'User';
   String? currentChatId;
   File? selectedImage;
+
   static const apiKey = String.fromEnvironment('GEMINI_API_KEY');
 
   @override
@@ -415,7 +480,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _onScroll() {
     if (!scroll.hasClients) return;
-    final atBottom = scroll.position.pixels >= scroll.position.maxScrollExtent - 100;
+    final atBottom = scroll.position.pixels >= scroll.position.maxScrollExtent - 80;
     if (showScrollButton == atBottom) {
       setState(() => showScrollButton = !atBottom);
     }
@@ -439,10 +504,10 @@ class _ChatScreenState extends State<ChatScreen> {
       startNewChat(initial: true);
     }
     setState(() {});
-    _scrollToBottom(force: true);
+    _scrollToBottom();
   }
 
-  void _scrollToBottom({bool force = false}) {
+  void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) {
         scroll.animateTo(
@@ -484,7 +549,7 @@ class _ChatScreenState extends State<ChatScreen> {
       loading = false;
       stopRequested = false;
     });
-    _scrollToBottom(force: true);
+    _scrollToBottom();
   }
 
   Future<void> pickImage(ImageSource source) async {
@@ -495,15 +560,27 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> openLink(String url) async {
-    String fixedUrl = url;
-    if (!url.startsWith('http')) fixedUrl = 'https://$url';
+    String fixedUrl = url.trim();
+    if (!fixedUrl.startsWith('http://') && !fixedUrl.startsWith('https://')) {
+      fixedUrl = 'https://$fixedUrl';
+    }
     final uri = Uri.parse(fixedUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the link')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the link')),
+      );
     }
   }
 
-  List<InlineSpan> buildTextWithLinks(String text, {Color color = Colors.black87}) {
+  List<InlineSpan> buildTextWithLinks(String text, {required Color color}) {
     final regex = RegExp(r'(https?:\/\/[^\s]+)|(www\.[^\s]+)');
     final matches = regex.allMatches(text);
 
@@ -586,13 +663,12 @@ Your primary purpose is:
 - Academic support (Maths, Physics, Chemistry) when needed
 
 STRICT RULES:
-1. Do NOT introduce yourself in every message. Only greet the user once at the beginning of a new conversation. After that, never introduce yourself again.
+1. Do NOT introduce yourself in every message. Only greet the user once at the beginning of a new conversation.
 2. Always stay focused on helping students with studying in China.
 3. When solving Maths, Physics or Chemistry:
    - Use clear numbered steps
    - Explain each step in simple language
-   - Write equations in clean, readable form (example: 3x - y + 1 = 0)
-   - Avoid using \$ signs or complicated formatting
+   - Write equations in clean readable form
 4. Give thorough and helpful answers.
 5. If the user writes in Chinese, reply in Chinese. If they write in English, reply in English.
 6. Never use markdown asterisks (*).
@@ -725,9 +801,9 @@ STRICT RULES:
                   builder: (_) => SettingsPage(
                     onThemeChanged: widget.onThemeChanged,
                     isDarkMode: widget.isDarkMode,
-                    ),
+                  ),
                 ),
-              );
+              ).then((_) => setState(() {}));
             },
           ),
         ],
@@ -774,7 +850,7 @@ STRICT RULES:
                     currentChatId = chat.id;
                   });
                   Navigator.pop(context);
-                  _scrollToBottom(force: true);
+                  _scrollToBottom();
                 },
               );
             }),
@@ -793,7 +869,7 @@ STRICT RULES:
                   itemBuilder: (context, index) {
                     final m = messages[index];
 
-                    // Image messages (Option C style)
+                    // Image messages
                     if (m.isUser && m.imagePath != null) {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 16),
@@ -813,7 +889,11 @@ STRICT RULES:
                                 padding: const EdgeInsets.only(top: 10),
                                 child: SelectableText(
                                   m.text,
-                                  style: const TextStyle(fontSize: 15, height: 1.4),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    height: 1.4,
+                                    color: isDark ? Colors.white : Colors.black87,
+                                  ),
                                 ),
                               ),
                             Align(
@@ -872,7 +952,6 @@ STRICT RULES:
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Selectable text for AI responses so user can copy part of it
                             m.isUser
                                 ? Text(
                                     m.text,
@@ -920,12 +999,16 @@ STRICT RULES:
                                     onPressed: () {
                                       Clipboard.setData(ClipboardData(text: m.text));
                                       ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Full message copied')),
+                                        const SnackBar(content: Text('Message copied')),
                                       );
                                     },
                                   ),
                                 IconButton(
-                                  icon: Icon(Icons.delete_outline, size: 18, color: m.isUser ? Colors.white70 : Colors.red),
+                                  icon: Icon(
+                                    Icons.delete_outline,
+                                    size: 18,
+                                    color: m.isUser ? Colors.white70 : Colors.red,
+                                  ),
                                   onPressed: () => deleteMessage(m.id),
                                 ),
                               ],
@@ -978,7 +1061,11 @@ STRICT RULES:
                 decoration: BoxDecoration(
                   color: isDark ? Colors.grey.shade900 : Colors.white,
                   boxShadow: [
-                    BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, -2)),
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 8,
+                      offset: const Offset(0, -2),
+                    ),
                   ],
                 ),
                 child: Row(
@@ -1008,7 +1095,7 @@ STRICT RULES:
             ],
           ),
 
-          // Floating "Go to latest" button
+          // Floating Go to latest button
           if (showScrollButton)
             Positioned(
               bottom: 90,
@@ -1016,7 +1103,7 @@ STRICT RULES:
               child: FloatingActionButton(
                 mini: true,
                 backgroundColor: const Color(0xFF1E88E5),
-                onPressed: () => _scrollToBottom(force: true),
+                onPressed: _scrollToBottom,
                 child: const Icon(Icons.arrow_downward, color: Colors.white),
               ),
             ),
