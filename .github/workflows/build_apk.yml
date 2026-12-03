@@ -20,15 +20,18 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.x'   # Using a more recent stable version
+          flutter-version: '3.24.x'
           channel: 'stable'
 
       - name: Install Dependencies
         run: flutter pub get
 
+      - name: Generate Launcher Icons
+        run: flutter pub run flutter_launcher_icons
+
       - name: Generate Android Scaffold + Upgrade SDK
         run: |
-          flutter create temp_project --platforms=android --project-name=aoor_ai
+          flutter create temp_project --platforms=android --project-name=aoor_ai --org=com.aoorai
           cp -r temp_project/android ./
           rm -rf temp_project
 
@@ -38,15 +41,15 @@ jobs:
           # === Upgrade to modern Android SDK ===
           # Change compileSdk
           sed -i 's/compileSdk = .*/compileSdk = 35/' android/app/build.gradle
-          sed -i 's/compileSdkVersion .*/compileSdk 35/' android/app/build.gradle
+          sed -i 's/compileSdkVersion .*/compileSdkVersion 35/' android/app/build.gradle
 
           # Change targetSdk
           sed -i 's/targetSdk = .*/targetSdk = 35/' android/app/build.gradle
-          sed -i 's/targetSdkVersion .*/targetSdk 35/' android/app/build.gradle
+          sed -i 's/targetSdkVersion .*/targetSdkVersion 35/' android/app/build.gradle
 
           # Also force minSdk to a reasonable value
           sed -i 's/minSdk = .*/minSdk = 23/' android/app/build.gradle
-          sed -i 's/minSdkVersion .*/minSdk 23/' android/app/build.gradle
+          sed -i 's/minSdkVersion .*/minSdkVersion 23/' android/app/build.gradle
 
           echo "===== Updated build.gradle ====="
           cat android/app/build.gradle
