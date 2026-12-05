@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1062705965604",
+    "project_id": "aoor-ai",
+    "storage_bucket": "aoor-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1062705965604:android:b991e6abf311b311c746b1",
+        "android_client_info": {
+          "package_name": "com.aoorai.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJSf05RrFJP40jEdNdcO724qh43sc6RzM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
