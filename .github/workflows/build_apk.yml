@@ -44,15 +44,23 @@ jobs:
           sed -i 's/minSdk = .*/minSdk = 23/' android/app/build.gradle || true
           sed -i 's/minSdkVersion .*/minSdkVersion 23/' android/app/build.gradle || true
 
-          # Add Google Services plugin
-          if ! grep -q "com.google.gms" android/build.gradle; then
-            sed -i "/dependencies {/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
+      - name: Configure Google Services Plugin
+        run: |
+          # Add classpath to android/build.gradle
+          if ! grep -q "com.google.gms:google-services" android/build.gradle; then
+            sed -i "/classpath/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
           fi
 
+          # Apply plugin at the bottom of android/app/build.gradle
           if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
             echo "" >> android/app/build.gradle
             echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
           fi
+
+          echo "===== android/build.gradle ====="
+          cat android/build.gradle
+          echo "===== android/app/build.gradle ====="
+          cat android/app/build.gradle
 
       - name: Generate Launcher Icons
         run: flutter pub run flutter_launcher_icons
@@ -60,7 +68,7 @@ jobs:
       - name: Create google-services.json
         run: |
           echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
-          echo "google-services.json created successfully"
+          ls -la android/app/google-services.json
 
       - name: Build APK Release
         run: |
