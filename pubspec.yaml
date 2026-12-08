@@ -1,3 +1,4 @@
+
 name: aoor_ai
 description: A specialized AI mobile app guiding students through Chinese university admissions.
 publish_to: 'none'
@@ -14,6 +15,9 @@ dependencies:
   image_picker: ^1.1.2
   url_launcher: ^6.3.0
   cupertino_icons: ^1.0.8
+  firebase_core: ^3.6.0
+  firebase_auth: ^5.3.1
+  google_sign_in: ^6.2.1
 
 dev_dependencies:
   flutter_test:
@@ -26,7 +30,7 @@ flutter:
 
   assets:
     - logo.png
-    
+
 flutter_launcher_icons:
   android: true
   ios: true
