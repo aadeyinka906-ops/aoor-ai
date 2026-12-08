@@ -26,13 +26,11 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Generate Launcher Icons
-        run: flutter pub run flutter_launcher_icons
-
-      - name: Generate Android Scaffold + Configure Firebase
+      - name: Generate Android + iOS Scaffold
         run: |
-          flutter create temp_project --platforms=android --project-name=aoor_ai --org=com.aoorai
+          flutter create temp_project --platforms=android,ios --project-name=aoor_ai --org=com.aoorai
           cp -r temp_project/android ./
+          cp -r temp_project/ios ./
           rm -rf temp_project
 
           # Add Internet permission
@@ -46,16 +44,18 @@ jobs:
           sed -i 's/minSdk = .*/minSdk = 23/' android/app/build.gradle || true
           sed -i 's/minSdkVersion .*/minSdkVersion 23/' android/app/build.gradle || true
 
-          # Add Google Services plugin to project-level build.gradle
+          # Add Google Services plugin
           if ! grep -q "com.google.gms" android/build.gradle; then
             sed -i "/dependencies {/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
           fi
 
-          # Apply Google Services plugin in app-level build.gradle
           if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
             echo "" >> android/app/build.gradle
             echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
           fi
+
+      - name: Generate Launcher Icons
+        run: flutter pub run flutter_launcher_icons
 
       - name: Create google-services.json
         run: |
