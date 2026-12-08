@@ -7,9 +7,14 @@ import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  
   final prefs = await SharedPreferences.getInstance();
   final isDark = prefs.getBool('isDarkMode') ?? false;
   runApp(MyApp(isDarkMode: isDark));
@@ -117,7 +122,7 @@ class ChatSession {
       );
 }
 
-class AuthWrapper extends StatefulWidget {
+class AuthWrapper extends StatelessWidget {
   final Function(bool) onThemeChanged;
   final bool isDarkMode;
 
@@ -128,38 +133,22 @@ class AuthWrapper extends StatefulWidget {
   });
 
   @override
-  State<AuthWrapper> createState() => _AuthWrapperState();
-}
-
-class _AuthWrapperState extends State<AuthWrapper> {
-  bool loading = true;
-  bool loggedIn = false;
-
-  @override
-  void initState() {
-    super.initState();
-    checkLogin();
-  }
-
-  Future<void> checkLogin() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      loggedIn = prefs.getString('user_name') != null;
-      loading = false;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    return loggedIn
-        ? ChatScreen(
-            onThemeChanged: widget.onThemeChanged,
-            isDarkMode: widget.isDarkMode,
-          )
-        : const LandingPage();
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (snapshot.hasData) {
+          return ChatScreen(
+            onThemeChanged: onThemeChanged,
+            isDarkMode: isDarkMode,
+          );
+        }
+        return const LandingPage();
+      },
+    );
   }
 }
 
@@ -196,8 +185,7 @@ class LandingPage extends StatelessWidget {
                 'AOOR AI is your smart companion for studying in China.\n\n'
                 'Whether you are applying for undergraduate, master\'s or PhD programs, '
                 'we guide you through university admissions, scholarships, student visa, '
-                'document legalization, and help you solve Maths, Physics and Chemistry problems step by step.\n\n'
-                'You can chat with us in English or Chinese.',
+                'document legalization, and help you solve Maths, Physics and Chemistry problems step by step.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15.5, height: 1.55),
               ),
@@ -242,30 +230,81 @@ class SignUpPage extends StatefulWidget {
 class _SignUpPageState extends State<SignUpPage> {
   final nameCtrl = TextEditingController();
   final emailCtrl = TextEditingController();
+  final passwordCtrl = TextEditingController();
+  bool loading = false;
+  String? error;
 
   Future<void> signUp() async {
-    if (nameCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_name', nameCtrl.text.trim());
-    await prefs.setString('user_email', emailCtrl.text.trim());
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          onThemeChanged: (v) {},
-          isDarkMode: false,
-        ),
-      ),
-      (route) => false,
-    );
+    if (nameCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty || passwordCtrl.text.length < 6) {
+      setState(() => error = 'Please fill all fields (password min 6 characters)');
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: emailCtrl.text.trim(),
+        password: passwordCtrl.text.trim(),
+      );
+
+      await credential.user?.updateDisplayName(nameCtrl.text.trim());
+      await credential.user?.sendEmailVerification();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Account created! Please check your email for verification.')),
+      );
+      Navigator.pop(context);
+    } on FirebaseAuthException catch (e) {
+      setState(() {
+        error = e.message ?? 'Sign up failed';
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        error = 'Something went wrong';
+        loading = false;
+      });
+    }
+  }
+
+  Future<void> signInWithGoogle() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        setState(() => loading = false);
+        return;
+      }
+
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+    } catch (e) {
+      setState(() {
+        error = 'Google Sign-In failed';
+        loading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Create Account')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
@@ -287,7 +326,21 @@ class _SignUpPageState extends State<SignUpPage> {
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 16),
+            TextField(
+              controller: passwordCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.lock_outline),
+              ),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Text(error!, style: const TextStyle(color: Colors.red)),
+            ],
+            const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -296,8 +349,22 @@ class _SignUpPageState extends State<SignUpPage> {
                   backgroundColor: const Color(0xFF1E88E5),
                   foregroundColor: Colors.white,
                 ),
-                onPressed: signUp,
-                child: const Text('Create Account'),
+                onPressed: loading ? null : signUp,
+                child: loading
+                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    : const Text('Create Account'),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text('OR'),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.g_mobiledata, size: 28),
+                label: const Text('Continue with Google'),
+                onPressed: loading ? null : signInWithGoogle,
               ),
             ),
           ],
@@ -315,30 +382,72 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final emailCtrl = TextEditingController();
+  final passwordCtrl = TextEditingController();
+  bool loading = false;
+  String? error;
 
   Future<void> login() async {
-    if (emailCtrl.text.trim().isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_name', 'User');
-    await prefs.setString('user_email', emailCtrl.text.trim());
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          onThemeChanged: (v) {},
-          isDarkMode: false,
-        ),
-      ),
-      (route) => false,
-    );
+    if (emailCtrl.text.trim().isEmpty || passwordCtrl.text.isEmpty) {
+      setState(() => error = 'Please enter email and password');
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailCtrl.text.trim(),
+        password: passwordCtrl.text.trim(),
+      );
+    } on FirebaseAuthException catch (e) {
+      setState(() {
+        error = e.message ?? 'Login failed';
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        error = 'Something went wrong';
+        loading = false;
+      });
+    }
+  }
+
+  Future<void> signInWithGoogle() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        setState(() => loading = false);
+        return;
+      }
+
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+    } catch (e) {
+      setState(() {
+        error = 'Google Sign-In failed';
+        loading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Sign In')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
@@ -351,7 +460,21 @@ class _LoginPageState extends State<LoginPage> {
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 16),
+            TextField(
+              controller: passwordCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.lock_outline),
+              ),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Text(error!, style: const TextStyle(color: Colors.red)),
+            ],
+            const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -360,8 +483,22 @@ class _LoginPageState extends State<LoginPage> {
                   backgroundColor: const Color(0xFF1E88E5),
                   foregroundColor: Colors.white,
                 ),
-                onPressed: login,
-                child: const Text('Sign In'),
+                onPressed: loading ? null : login,
+                child: loading
+                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    : const Text('Sign In'),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text('OR'),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.g_mobiledata, size: 28),
+                label: const Text('Continue with Google'),
+                onPressed: loading ? null : signInWithGoogle,
               ),
             ),
           ],
@@ -382,29 +519,30 @@ class SettingsPage extends StatelessWidget {
   });
 
   Future<void> logout(BuildContext context) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-    if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const LandingPage()),
-      (route) => false,
-    );
+    await FirebaseAuth.instance.signOut();
+    await GoogleSignIn().signOut();
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
+          if (user != null)
+            ListTile(
+              leading: const Icon(Icons.person),
+              title: Text(user.displayName ?? 'User'),
+              subtitle: Text(user.email ?? ''),
+            ),
+          const Divider(),
           SwitchListTile(
             title: const Text('Dark Mode'),
             secondary: const Icon(Icons.dark_mode),
             value: isDarkMode,
-            onChanged: (value) {
-              onThemeChanged(value);
-            },
+            onChanged: onThemeChanged,
           ),
           const Divider(),
           ListTile(
@@ -415,24 +553,31 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.delete_forever, color: Colors.red),
             title: const Text('Delete Account', style: TextStyle(color: Colors.red)),
-            onTap: () {
-              showDialog(
+            onTap: () async {
+              final confirm = await showDialog<bool>(
                 context: context,
                 builder: (_) => AlertDialog(
                   title: const Text('Delete Account?'),
-                  content: const Text('This will permanently delete your account data.'),
+                  content: const Text('This will permanently delete your account.'),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
                     TextButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        logout(context);
-                      },
+                      onPressed: () => Navigator.pop(context, true),
                       child: const Text('Delete', style: TextStyle(color: Colors.red)),
                     ),
                   ],
                 ),
               );
+
+              if (confirm == true) {
+                try {
+                  await FirebaseAuth.instance.currentUser?.delete();
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Please log in again before deleting account')),
+                  );
+                }
+              }
             },
           ),
         ],
@@ -474,6 +619,8 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    userName = user?.displayName ?? user?.email?.split('@').first ?? 'User';
     loadData();
     scroll.addListener(_onScroll);
   }
@@ -488,8 +635,6 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> loadData() async {
     final prefs = await SharedPreferences.getInstance();
-    userName = prefs.getString('user_name') ?? 'User';
-
     final data = prefs.getString('chats');
     if (data != null) {
       final list = jsonDecode(data) as List;
@@ -561,65 +706,39 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> openLink(String url) async {
     String fixedUrl = url.trim();
-    if (!fixedUrl.startsWith('http://') && !fixedUrl.startsWith('https://')) {
-      fixedUrl = 'https://$fixedUrl';
-    }
+    if (!fixedUrl.startsWith('http')) fixedUrl = 'https://$fixedUrl';
     final uri = Uri.parse(fixedUrl);
     try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the link')),
-        );
-      }
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the link')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the link')));
     }
   }
 
   List<InlineSpan> buildTextWithLinks(String text, {required Color color}) {
     final regex = RegExp(r'(https?:\/\/[^\s]+)|(www\.[^\s]+)');
     final matches = regex.allMatches(text);
-
     if (matches.isEmpty) {
       return [TextSpan(text: text, style: TextStyle(color: color, height: 1.45))];
     }
 
     List<InlineSpan> spans = [];
     int last = 0;
-
     for (final match in matches) {
       if (match.start > last) {
-        spans.add(TextSpan(
-          text: text.substring(last, match.start),
-          style: TextStyle(color: color, height: 1.45),
-        ));
+        spans.add(TextSpan(text: text.substring(last, match.start), style: TextStyle(color: color, height: 1.45)));
       }
-
       final url = match.group(0)!;
       spans.add(TextSpan(
         text: url,
-        style: const TextStyle(
-          color: Colors.blue,
-          decoration: TextDecoration.underline,
-          height: 1.45,
-        ),
+        style: const TextStyle(color: Colors.blue, decoration: TextDecoration.underline, height: 1.45),
         recognizer: TapGestureRecognizer()..onTap = () => openLink(url),
       ));
-
       last = match.end;
     }
-
     if (last < text.length) {
-      spans.add(TextSpan(
-        text: text.substring(last),
-        style: TextStyle(color: color, height: 1.45),
-      ));
+      spans.add(TextSpan(text: text.substring(last), style: TextStyle(color: color, height: 1.45)));
     }
-
     return spans;
   }
 
@@ -628,7 +747,6 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty && selectedImage == null) return;
 
     stopRequested = false;
-
     setState(() {
       if (editIndex != null) {
         messages[editIndex].text = text;
@@ -649,7 +767,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     try {
       final model = GenerativeModel(
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-2.0-flash',
         apiKey: apiKey,
         systemInstruction: Content.system(
           '''
@@ -657,21 +775,16 @@ You are AOOR AI — a specialized assistant that helps students who want to stud
 
 Your primary purpose is:
 - Chinese university admissions
-- Scholarships (especially CSC and university scholarships)
-- Student visa (X1 and X2) guidance
-- Document legalization and notarization
-- Academic support (Maths, Physics, Chemistry) when needed
+- Scholarships (especially CSC)
+- Student visa guidance
+- Document legalization
+- Academic support (Maths, Physics, Chemistry)
 
 STRICT RULES:
-1. Do NOT introduce yourself in every message. Only greet the user once at the beginning of a new conversation.
-2. Always stay focused on helping students with studying in China.
-3. When solving Maths, Physics or Chemistry:
-   - Use clear numbered steps
-   - Explain each step in simple language
-   - Write equations in clean readable form
-4. Give thorough and helpful answers.
-5. If the user writes in Chinese, reply in Chinese. If they write in English, reply in English.
-6. Never use markdown asterisks (*).
+1. Do NOT introduce yourself in every message.
+2. Stay focused on studying in China.
+3. For Maths/Physics/Chemistry: use clear numbered steps and simple language.
+4. Never use markdown asterisks (*).
 ''',
         ),
       );
@@ -681,17 +794,15 @@ STRICT RULES:
         final bytes = await imageToSend.readAsBytes();
         parts.add(DataPart('image/jpeg', bytes));
       }
-      parts.add(TextPart(text.isEmpty ? 'Please solve this question from the image step by step and explain clearly.' : text));
+      parts.add(TextPart(text.isEmpty ? 'Please solve this question from the image step by step.' : text));
 
       final response = await model.generateContent([Content.multi(parts)]);
-
       if (stopRequested) {
         setState(() => loading = false);
         return;
       }
 
       final reply = response.text?.replaceAll('*', '') ?? 'No response generated.';
-
       setState(() {
         messages.add(Message(text: reply, isUser: false));
         loading = false;
@@ -716,17 +827,8 @@ STRICT RULES:
         setState(() => loading = false);
         return;
       }
-
-      String friendlyError = 'Something went wrong. Please try again.';
-      if (e.toString().contains('SocketException') ||
-          e.toString().contains('ClientException') ||
-          e.toString().contains('Failed host lookup') ||
-          e.toString().contains('Network is unreachable')) {
-        friendlyError = 'Network error. Please check your internet connection and try again.';
-      }
-
       setState(() {
-        messages.add(Message(text: friendlyError, isUser: false));
+        messages.add(Message(text: 'Something went wrong. Please try again.', isUser: false));
         loading = false;
       });
       _scrollToBottom();
@@ -803,7 +905,7 @@ STRICT RULES:
                     isDarkMode: widget.isDarkMode,
                   ),
                 ),
-              ).then((_) => setState(() {}));
+              );
             },
           ),
         ],
@@ -860,7 +962,7 @@ STRICT RULES:
       body: Stack(
         children: [
           Column(
-            children: [
+children: [
               Expanded(
                 child: ListView.builder(
                   controller: scroll,
@@ -869,7 +971,6 @@ STRICT RULES:
                   itemBuilder: (context, index) {
                     final m = messages[index];
 
-                    // Image messages
                     if (m.isUser && m.imagePath != null) {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 16),
@@ -878,65 +979,18 @@ STRICT RULES:
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Image.file(
-                                File(m.imagePath!),
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
+                              child: Image.file(File(m.imagePath!), width: double.infinity, fit: BoxFit.cover),
                             ),
                             if (m.text.isNotEmpty && m.text != 'Please solve this question')
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),
-                                child: SelectableText(
-                                  m.text,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    height: 1.4,
-                                    color: isDark ? Colors.white : Colors.black87,
-                                  ),
-                                ),
+                                child: SelectableText(m.text, style: TextStyle(fontSize: 15, height: 1.4, color: isDark ? Colors.white : Colors.black87)),
                               ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  TextButton(
-                                    onPressed: () {
-                                      final editCtrl = TextEditingController(text: m.text);
-                                      showDialog(
-                                        context: context,
-                                        builder: (_) => AlertDialog(
-                                          title: const Text('Edit Message'),
-                                          content: TextField(controller: editCtrl, maxLines: 3),
-                                          actions: [
-                                            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                                            ElevatedButton(
-                                              onPressed: () {
-                                                Navigator.pop(context);
-                                                sendMessage(customText: editCtrl.text.trim(), editIndex: index);
-                                              },
-                                              child: const Text('Update'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                    child: const Text('Edit', style: TextStyle(fontSize: 12)),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                                    onPressed: () => deleteMessage(m.id),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ],
                         ),
                       );
                     }
 
-                    // Normal messages
                     return Align(
                       alignment: m.isUser ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
@@ -944,71 +998,31 @@ STRICT RULES:
                         padding: const EdgeInsets.all(14),
                         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
                         decoration: BoxDecoration(
-                          color: m.isUser
-                              ? const Color(0xFF1E88E5)
-                              : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
+                          color: m.isUser ? const Color(0xFF1E88E5) : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             m.isUser
-                                ? Text(
-                                    m.text,
-                                    style: const TextStyle(color: Colors.white, height: 1.45),
-                                  )
+                                ? Text(m.text, style: const TextStyle(color: Colors.white, height: 1.45))
                                 : SelectableText.rich(
-                                    TextSpan(
-                                      children: buildTextWithLinks(
-                                        m.text,
-                                        color: isDark ? Colors.white : Colors.black87,
-                                      ),
-                                    ),
+                                    TextSpan(children: buildTextWithLinks(m.text, color: isDark ? Colors.white : Colors.black87)),
                                   ),
                             const SizedBox(height: 6),
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (m.isUser)
-                                  TextButton(
-                                    onPressed: () {
-                                      final editCtrl = TextEditingController(text: m.text);
-                                      showDialog(
-                                        context: context,
-                                        builder: (_) => AlertDialog(
-                                          title: const Text('Edit Message'),
-                                          content: TextField(controller: editCtrl, maxLines: 3),
-                                          actions: [
-                                            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                                            ElevatedButton(
-                                              onPressed: () {
-                                                Navigator.pop(context);
-                                                sendMessage(customText: editCtrl.text.trim(), editIndex: index);
-                                              },
-                                              child: const Text('Update'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                    child: const Text('Edit', style: TextStyle(fontSize: 12, color: Colors.white70)),
-                                  ),
                                 if (!m.isUser)
                                   IconButton(
                                     icon: const Icon(Icons.copy, size: 18),
                                     onPressed: () {
                                       Clipboard.setData(ClipboardData(text: m.text));
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Message copied')),
-                                      );
+                                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
                                     },
                                   ),
                                 IconButton(
-                                  icon: Icon(
-                                    Icons.delete_outline,
-                                    size: 18,
-                                    color: m.isUser ? Colors.white70 : Colors.red,
-                                  ),
+                                  icon: Icon(Icons.delete_outline, size: 18, color: m.isUser ? Colors.white70 : Colors.red),
                                   onPressed: () => deleteMessage(m.id),
                                 ),
                               ],
@@ -1020,7 +1034,6 @@ STRICT RULES:
                   },
                 ),
               ),
-
               if (selectedImage != null)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1032,14 +1045,10 @@ STRICT RULES:
                       ),
                       const SizedBox(width: 12),
                       const Expanded(child: Text('Image selected')),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => setState(() => selectedImage = null),
-                      ),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => selectedImage = null)),
                     ],
                   ),
                 ),
-
               if (loading)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1048,54 +1057,33 @@ STRICT RULES:
                     children: [
                       const Text('AOOR AI is thinking...'),
                       const SizedBox(width: 16),
-                      TextButton(
-                        onPressed: stopResponse,
-                        child: const Text('Stop', style: TextStyle(color: Colors.red)),
-                      ),
+                      TextButton(onPressed: stopResponse, child: const Text('Stop', style: TextStyle(color: Colors.red))),
                     ],
                   ),
                 ),
-
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
                   color: isDark ? Colors.grey.shade900 : Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 8,
-                      offset: const Offset(0, -2),
-                    ),
-                  ],
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, -2))],
                 ),
                 child: Row(
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.image, color: Color(0xFF1E88E5)),
-                      onPressed: showImageSourceDialog,
-                    ),
+                    IconButton(icon: const Icon(Icons.image, color: Color(0xFF1E88E5)), onPressed: showImageSourceDialog),
                     Expanded(
                       child: TextField(
                         controller: ctrl,
-                        decoration: const InputDecoration(
-                          hintText: 'Ask anything or upload a question...',
-                          border: InputBorder.none,
-                        ),
+                        decoration: const InputDecoration(hintText: 'Ask anything or upload a question...', border: InputBorder.none),
                         maxLines: 4,
                         minLines: 1,
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.send, color: Color(0xFF1E88E5)),
-                      onPressed: loading ? null : () => sendMessage(),
-                    ),
+                    IconButton(icon: const Icon(Icons.send, color: Color(0xFF1E88E5)), onPressed: loading ? null : () => sendMessage()),
                   ],
                 ),
               ),
             ],
           ),
-
-          // Floating Go to latest button
           if (showScrollButton)
             Positioned(
               bottom: 90,
