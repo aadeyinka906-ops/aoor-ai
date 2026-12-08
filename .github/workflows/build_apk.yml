@@ -29,7 +29,7 @@ jobs:
       - name: Generate Launcher Icons
         run: flutter pub run flutter_launcher_icons
 
-      - name: Generate Android Scaffold + Upgrade SDK
+      - name: Generate Android Scaffold + Configure Firebase
         run: |
           flutter create temp_project --platforms=android --project-name=aoor_ai --org=com.aoorai
           cp -r temp_project/android ./
@@ -45,6 +45,17 @@ jobs:
           sed -i 's/targetSdkVersion .*/targetSdkVersion 35/' android/app/build.gradle || true
           sed -i 's/minSdk = .*/minSdk = 23/' android/app/build.gradle || true
           sed -i 's/minSdkVersion .*/minSdkVersion 23/' android/app/build.gradle || true
+
+          # Add Google Services plugin to project-level build.gradle
+          if ! grep -q "com.google.gms" android/build.gradle; then
+            sed -i "/dependencies {/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
+          fi
+
+          # Apply Google Services plugin in app-level build.gradle
+          if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
+            echo "" >> android/app/build.gradle
+            echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
+          fi
 
       - name: Create google-services.json
         run: |
