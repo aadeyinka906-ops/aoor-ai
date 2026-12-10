@@ -36,30 +36,21 @@ jobs:
           # Add Internet permission
           sed -i '/<application/i \    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
 
-          # Upgrade SDK versions
-          sed -i 's/compileSdk = .*/compileSdk = 35/' android/app/build.gradle || true
-          sed -i 's/compileSdkVersion .*/compileSdkVersion 35/' android/app/build.gradle || true
-          sed -i 's/targetSdk = .*/targetSdk = 35/' android/app/build.gradle || true
-          sed -i 's/targetSdkVersion .*/targetSdkVersion 35/' android/app/build.gradle || true
+          # Force minSdk 23
           sed -i 's/minSdk = .*/minSdk = 23/' android/app/build.gradle || true
           sed -i 's/minSdkVersion .*/minSdkVersion 23/' android/app/build.gradle || true
 
-      - name: Configure Google Services Plugin
+      - name: Add Google Services Plugin (Modern Way)
         run: |
-          # Add classpath to android/build.gradle
-          if ! grep -q "com.google.gms:google-services" android/build.gradle; then
-            sed -i "/classpath/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
-          fi
+          # Add the plugin to settings.gradle
+          sed -i '/plugins {/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
 
-          # Apply plugin at the bottom of android/app/build.gradle
-          if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
-            echo "" >> android/app/build.gradle
-            echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
-          fi
+          # Apply the plugin in app/build.gradle
+          sed -i '/plugins {/a \    id "com.google.gms.google-services"' android/app/build.gradle
 
-          echo "===== android/build.gradle ====="
-          cat android/build.gradle
-          echo "===== android/app/build.gradle ====="
+          echo "===== settings.gradle ====="
+          cat android/settings.gradle
+          echo "===== app/build.gradle ====="
           cat android/app/build.gradle
 
       - name: Generate Launcher Icons
@@ -68,6 +59,7 @@ jobs:
       - name: Create google-services.json
         run: |
           echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
+          echo "google-services.json created"
           ls -la android/app/google-services.json
 
       - name: Build APK Release
