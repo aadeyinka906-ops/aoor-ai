@@ -5,7 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Create a new account with email and password.
+  // CREATE ACCOUNT
   Future<UserCredential> signUp({
     required String name,
     required String email,
@@ -22,14 +22,23 @@ class AuthService {
     return credential;
   }
 
-  // Sign in with Google.
+  // EMAIL LOGIN
+  Future<UserCredential> login({
+    required String email,
+    required String password,
+  }) {
+    return _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
+  // GOOGLE LOGIN
   Future<UserCredential?> signInWithGoogle() async {
     final GoogleSignInAccount? googleUser =
         await GoogleSignIn().signIn();
 
-    if (googleUser == null) {
-      return null;
-    }
+    if (googleUser == null) return null;
 
     final GoogleSignInAuthentication googleAuth =
         await googleUser.authentication;
@@ -39,18 +48,24 @@ class AuthService {
       idToken: googleAuth.idToken,
     );
 
-    return await _auth.signInWithCredential(credential);
+    return _auth.signInWithCredential(credential);
   }
 
-  // Sign out.
+  // PASSWORD RESET
+  Future<void> forgotPassword(String email) {
+    return _auth.sendPasswordResetEmail(
+      email: email.trim(),
+    );
+  }
+
+  // LOGOUT
   Future<void> signOut() async {
     await _auth.signOut();
   }
 
-  // Get the currently signed-in user.
+  // CURRENT USER
   User? get currentUser => _auth.currentUser;
 
-  // Listen to authentication state.
+  // AUTHENTICATION STATE
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 }
-
