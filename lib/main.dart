@@ -1,3 +1,5 @@
+import 'screens/signup_screen.dart' as auth_screens;
+import 'screens/login_screen.dart' as auth_screens;
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -304,7 +306,7 @@ class LandingPage extends StatelessWidget {
                     onPressed: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const SignUpPage()),
+                        MaterialPageRoute(builder: (_) => const auth_screens.SignUpPage()),
                       );
                     },
                     child: const Row(
@@ -342,7 +344,7 @@ class LandingPage extends StatelessWidget {
                     onPressed: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const LoginPage()),
+                        MaterialPageRoute(builder: (_) => const auth_screens.LoginPage()),
                       );
                     },
                   ),
