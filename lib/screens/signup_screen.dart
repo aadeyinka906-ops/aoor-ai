@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import '../services/auth_service.dart';
+import 'package:aoor_ai/services/auth_service.dart';
 import 'login_screen.dart';
 
 class SignUpPage extends StatefulWidget {
