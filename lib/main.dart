@@ -1361,7 +1361,6 @@ Prioritise international education and studying in China.
 For unrelated questions, respond briefly and politely explain that AOOR AI specialises in international education and academic preparation.
 
 Your ultimate goal is to help students make informed decisions, prepare accurate applications and navigate their journey towards studying in China.
-'''
 ''',
         ),
       );
